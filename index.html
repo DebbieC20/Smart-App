@@ -1,114 +1,349 @@
+
 <!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>My record | SMART Patient App</title>
+  <title>My Family Health Hub</title>
   <script src="https://cdn.jsdelivr.net/npm/fhirclient@3.0.1/bundle/fhir-client.js"></script>
+
   <style>
-    body { font-family: system-ui, sans-serif; margin: 2rem; max-width: 40rem; line-height: 1.4; }
-    dt { margin-top: 0.8rem; font-weight: 600; }
-    dd { margin: 0.15rem 0 0; }
+    * { box-sizing: border-box; }
+
+    body {
+      font-family: Arial, sans-serif;
+      background: #f0f7f8;
+      color: #243b46;
+      margin: 0;
+      line-height: 1.5;
+    }
+
+    header {
+      background: #176b75;
+      color: white;
+      padding: 30px 20px;
+      text-align: center;
+    }
+
+    header h1 { margin: 0; }
+
+    main {
+      max-width: 900px;
+      margin: auto;
+      padding: 20px;
+    }
+
+    .card {
+      background: white;
+      padding: 22px;
+      margin-bottom: 20px;
+      border-radius: 12px;
+      border: 1px solid #d5e5e7;
+    }
+
+    h2 { color: #176b75; }
+
+    .button {
+      display: inline-block;
+      background: #176b75;
+      color: white;
+      padding: 12px 20px;
+      border-radius: 6px;
+      text-decoration: none;
+    }
+
+    .table-wrap { overflow-x: auto; }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+    }
+
+    th, td {
+      text-align: left;
+      padding: 12px;
+      border-bottom: 1px solid #dddddd;
+    }
+
+    th { background: #e7f3f4; }
+
     .error { color: #8a1f1f; }
+
+    footer {
+      text-align: center;
+      padding: 20px;
+      font-size: 14px;
+    }
   </style>
 </head>
+
 <body>
-  <main>
-    <h1>My record</h1>
 
-    <section id="signed-out">
-      <p>Sign in as the patient to see your record from the SMART sandbox.</p>
-      <ul>
-        <li><a href="./launch.html">Sign in</a></li>
-        <li><a href="./health.html">Health check</a></li>
-      </ul>
-    </section>
+<header>
+  <h1>My Family Health Hub</h1>
+  <p>Helping parents stay organized and prepared for medical appointments.</p>
+</header>
 
-    <section id="record" hidden>
-      <dl>
-        <dt>Name</dt>
-        <dd id="name"></dd>
-        <dt>Gender</dt>
-        <dd id="gender"></dd>
-        <dt>Birth date</dt>
-        <dd id="birth-date"></dd>
-        <dt>Age</dt>
-        <dd id="age"></dd>
-      </dl>
-      <p><a href="./" id="sign-out">Sign out</a></p>
-    </section>
+<main>
 
-    <p id="error" class="error" hidden></p>
-  </main>
-  <script>
-    var params = new URLSearchParams(location.search);
-    var cameBackFromAuth = params.has("code") || params.has("error") || params.has("state");
+  <section id="signed-out" class="card">
+    <h2>Welcome</h2>
+    <p>Access patient information, health conditions and recent laboratory results in one convenient place.</p>
+    <p>This educational application uses synthetic patient information from the SMART sandbox.</p>
+    <a href="./launch.html" class="button">Sign In</a>
+  </section>
 
-    // ready() finishes the redirect: it trades the code for a token and
-    // restores that session on later visits. It rejects when nobody is signed in.
-    FHIR.oauth2.ready()
-      .then(function (client) {
-        return client.patient.read();
-      })
-      .then(showPatient)
-      .catch(function (error) {
-        if (cameBackFromAuth) {
-          showError(error);
-        }
+  <section id="record" hidden>
+
+    <div class="card">
+      <h2>Patient Information</h2>
+      <p><strong>Name:</strong> <span id="name"></span></p>
+      <p><strong>Date of Birth:</strong> <span id="birth-date"></span></p>
+    </div>
+
+    <div class="card">
+      <h2>Health Conditions</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Condition</th>
+              <th>Clinical Status</th>
+            </tr>
+          </thead>
+          <tbody id="conditions"></tbody>
+        </table>
+      </div>
+      <p id="condition-message">Loading health conditions...</p>
+    </div>
+
+    <div class="card">
+      <h2>Recent Laboratory Results</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Test Name</th>
+              <th>Result</th>
+              <th>Date</th>
+            </tr>
+          </thead>
+          <tbody id="labs"></tbody>
+        </table>
+      </div>
+      <p id="lab-message">Loading laboratory results...</p>
+    </div>
+
+    <a href="./" id="sign-out" class="button">Sign Out</a>
+
+  </section>
+
+  <p id="error" class="error" hidden></p>
+
+</main>
+
+<footer>
+  Created by Deborah Cuadrado | Guttman Community College
+  <p>Educational demonstration only. Not intended for medical advice or diagnosis.</p>
+</footer>
+
+<script>
+  var params = new URLSearchParams(location.search);
+  var cameBackFromAuth =
+    params.has("code") ||
+    params.has("error") ||
+    params.has("state");
+
+  // Complete SMART authorization and obtain the authorized FHIR client.
+  FHIR.oauth2.ready()
+    .then(async function(client) {
+
+      // Retrieve the patient selected during SMART authorization.
+      var patient = await client.patient.read();
+
+      document.getElementById("signed-out").hidden = true;
+      document.getElementById("record").hidden = false;
+
+      var name = (patient.name || []).find(function(n) {
+        return n.use === "official";
+      }) || (patient.name || [])[0] || {};
+
+      document.getElementById("name").textContent =
+        name.text ||
+        ((name.given || []).join(" ") + " " +
+        (name.family || "")).trim() ||
+        "Not recorded";
+
+      document.getElementById("birth-date").textContent =
+        patient.birthDate || "Not recorded";
+
+      // Restrict both searches to the authorized patient.
+      var patientId = encodeURIComponent(patient.id);
+
+      await Promise.all([
+        loadConditions(client, patientId),
+        loadLabs(client, patientId)
+      ]);
+    })
+    .catch(function(error) {
+      if (cameBackFromAuth) {
+        var message = document.getElementById("error");
+        message.hidden = false;
+        message.textContent =
+          "Unable to retrieve the patient record. Please try signing in again.";
+      }
+    });
+
+  // Retrieve health conditions using the FHIR Condition resource.
+  async function loadConditions(client, patientId) {
+    var message = document.getElementById("condition-message");
+
+    try {
+      var resources = await client.request(
+        "Condition?patient=" + patientId,
+        { flat: true, pageLimit: 0 }
+      );
+
+      var conditions = resources.filter(function(item) {
+        return item.resourceType === "Condition";
       });
 
-    document.getElementById("sign-out").addEventListener("click", function (event) {
+      conditions.forEach(function(condition) {
+        addRow(
+          "conditions",
+          [
+            conceptText(condition.code),
+            conceptText(condition.clinicalStatus)
+          ]
+        );
+      });
+
+      message.textContent = conditions.length
+        ? ""
+        : "No condition records were returned.";
+
+    } catch (error) {
+      message.textContent =
+        "Health conditions are currently unavailable.";
+    }
+  }
+
+  // Retrieve laboratory results using the FHIR Observation resource.
+  async function loadLabs(client, patientId) {
+    var message = document.getElementById("lab-message");
+
+    try {
+      var resources = await client.request(
+        "Observation?patient=" + patientId + "&category=laboratory",
+        { flat: true, pageLimit: 0 }
+      );
+
+      var labs = resources.filter(function(item) {
+        return item.resourceType === "Observation";
+      });
+
+      labs.sort(function(a, b) {
+        return observationDate(b).localeCompare(observationDate(a));
+      });
+
+      labs.slice(0, 10).forEach(function(lab) {
+        var date = observationDate(lab);
+
+        addRow(
+          "labs",
+          [
+            conceptText(lab.code),
+            formatResult(lab),
+            date ? date.substring(0, 10) : "Not recorded"
+          ]
+        );
+      });
+
+      message.textContent = labs.length
+        ? "Showing up to 10 of the most recent laboratory observations returned."
+        : "No laboratory observation records were returned.";
+
+    } catch (error) {
+      message.textContent =
+        "Laboratory results are currently unavailable.";
+    }
+  }
+
+  function conceptText(concept) {
+    if (!concept) return "Not recorded";
+
+    var coding = (concept.coding || [])[0] || {};
+
+    return concept.text ||
+      coding.display ||
+      coding.code ||
+      "Not recorded";
+  }
+
+  function observationDate(observation) {
+    return observation.effectiveDateTime ||
+      (observation.effectivePeriod || {}).start ||
+      observation.issued ||
+      "";
+  }
+
+  function formatResult(observation) {
+    if (observation.valueQuantity &&
+        observation.valueQuantity.value != null) {
+      return (
+        observation.valueQuantity.value + " " +
+        (observation.valueQuantity.unit ||
+         observation.valueQuantity.code || "")
+      ).trim();
+    }
+
+    if (observation.valueString != null) {
+      return observation.valueString;
+    }
+
+    if (observation.valueCodeableConcept) {
+      return conceptText(observation.valueCodeableConcept);
+    }
+
+    if (observation.valueBoolean != null) {
+      return String(observation.valueBoolean);
+    }
+
+    if (observation.valueInteger != null) {
+      return String(observation.valueInteger);
+    }
+
+    if (observation.component && observation.component.length) {
+      return observation.component.map(function(component) {
+        return conceptText(component.code) + ": " +
+          formatResult(component);
+      }).join("; ");
+    }
+
+    return "Result not available";
+  }
+
+  // Use textContent so medical data is displayed as text, not HTML.
+  function addRow(tableId, values) {
+    var row = document.createElement("tr");
+
+    values.forEach(function(value) {
+      var cell = document.createElement("td");
+      cell.textContent = value;
+      row.appendChild(cell);
+    });
+
+    document.getElementById(tableId).appendChild(row);
+  }
+
+  document.getElementById("sign-out")
+    .addEventListener("click", function(event) {
       event.preventDefault();
       sessionStorage.clear();
       location.href = "./";
     });
+</script>
 
-    function showPatient(patient) {
-      document.getElementById("signed-out").hidden = true;
-      document.getElementById("record").hidden = false;
-      document.getElementById("name").textContent = formatName(patient);
-      document.getElementById("gender").textContent = patient.gender || "Not recorded";
-      document.getElementById("birth-date").textContent = patient.birthDate || "Not recorded";
-      document.getElementById("age").textContent = formatAge(patient.birthDate);
-    }
-
-    function showError(error) {
-      var node = document.getElementById("error");
-      node.hidden = false;
-      node.textContent = error && error.message ? error.message : String(error);
-    }
-
-    // FHIR Patient.name is a list. Prefer the official name, then the first one.
-    // given and family are optional, so don't read them without checking.
-    function formatName(patient) {
-      var names = Array.isArray(patient.name) ? patient.name : [];
-      var name = names.filter(function (item) { return item.use === "official"; })[0] || names[0];
-      if (!name) {
-        return "Name not recorded";
-      }
-      if (name.text) {
-        return name.text;
-      }
-      var given = Array.isArray(name.given) ? name.given.join(" ") : "";
-      var family = name.family || "";
-      return (given + " " + family).trim() || "Name not recorded";
-    }
-
-    function formatAge(birthDate) {
-      if (!birthDate) {
-        return "Not recorded";
-      }
-      var parts = birthDate.split("-");
-      var year = Number(parts[0]);
-      var month = Number(parts[1] || 1) - 1;
-      var day = Number(parts[2] || 1);
-      var today = new Date();
-      var age = today.getFullYear() - year;
-      if (today.getMonth() < month || (today.getMonth() === month && today.getDate() < day)) {
-        age -= 1;
-      }
-      return age + " years";
-    }
-  </script>
 </body>
 </html>
+it
