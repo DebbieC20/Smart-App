@@ -2,22 +2,15 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Sign in | SMART Patient App</title>
-  <script src="./fhir-client.min.js></script>
+  <title>Sign In | My Family Health Hub</title>
+  <script src="./fhir-client.min.js"></script>
 </head>
 <body>
-  <main>
-    <h1>Starting patient sign-in…</h1>
-    <p>You are leaving this page for the SMART sandbox. Sign in there as the patient, then the sandbox sends you back here.</p>
-    <p id="error"></p>
-  </main>
+
+  <h1>Connecting to My Family Health Hub</h1>
+  <p id="status">Connecting to the SMART sandbox...</p>
+
   <script>
-    // Patient standalone against the SMART Health IT R4 sandbox.
-    // The sandbox reads the "/sim/..." segment and shows a patient login
-    // because the launch type is patient-standalone (the 3 below).
-    // A different iss on the query string wins, so the SMART Launcher can
-    // still start this same page.
     var launchOptions = [
       3, "", "", "AUTO",
       0, 0, 0,
@@ -25,25 +18,36 @@
       0, 1, ""
     ];
 
-    var sandboxIss = "https://launch.smarthealthit.org/v/r4/sim/"
-      + btoa(JSON.stringify(launchOptions)).replace(/=+$/g, "").replace(/\+/g, "-").replace(/\//g, "_")
-      + "/fhir";
+    var sandboxIss =
+      "https://launch.smarthealthit.org/v/r4/sim/" +
+      btoa(JSON.stringify(launchOptions))
+        .replace(/=+$/g, "")
+        .replace(/\+/g, "-")
+        .replace(/\//g, "_") +
+      "/fhir";
 
-    // authorize() redirects the browser. Code after it does not run
-    // unless the sandbox cannot be reached.
     FHIR.oauth2.authorize({
-      // Public client. The sandbox does not require a registered secret.
       clientId: "my_web_app",
-      // launch/patient asks the sandbox to pick the patient during sign-in.
       scope: "launch/patient openid fhirUser patient/Patient.read patient/Condition.read patient/Observation.read",
-      // Must be this app's index.html. fhir-client turns the relative URL
-      // into the full GitHub Pages URL before sending it.
       redirectUri: "index.html",
-      iss: sandboxIss
-    }).catch(function (error) {
-      document.querySelector("h1").textContent = "Could not start sign-in";
-      document.getElementById("error").textContent = error.message || String(error);
+      iss: sandboxIss,
+      noRedirect: true
+    })
+    .then(function(url) {
+      if (!url) {
+        throw new Error("The authorization URL was not returned.");
+      }
+
+      document.getElementById("status").textContent =
+        "Redirecting to patient sign-in...";
+
+      window.location.assign(url);
+    })
+    .catch(function(error) {
+      document.getElementById("status").textContent =
+        "Unable to connect: " + error.message;
     });
   </script>
+
 </body>
 </html>
